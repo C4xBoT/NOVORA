@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: novora
+      POSTGRES_PASSWORD: novora
+      POSTGRES_DB: novora
+    ports:
+      - "5432:5432"
+    volumes:
+      - novora-postgres:/var/lib/postgresql/data
+
+volumes:
+  novora-postgres:

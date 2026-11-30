@@ -1,0 +1,157 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  MERCHANT
+  ADMIN
+  DRIVER
+}
+
+enum MerchantKind {
+  FOOD
+  GROCERY
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  READY_FOR_PICKUP
+  PICKED_UP
+  OUT_FOR_DELIVERY
+  DELIVERED
+  REJECTED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+}
+
+enum PaymentStatus {
+  UNPAID
+  COLLECTED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(CUSTOMER)
+  merchant     Merchant?
+  addresses    Address[]
+  orders       Order[]  @relation("CustomerOrders")
+  deliveries   Order[]  @relation("DriverOrders")
+  statusEvents OrderStatusEvent[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Merchant {
+  id          String       @id @default(cuid())
+  ownerId     String       @unique
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name        String
+  slug        String       @unique
+  description String       @default("")
+  kind        MerchantKind
+  address     String
+  deliveryFee Int          @default(299)
+  isActive    Boolean      @default(true)
+  products    Product[]
+  orders      Order[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  merchantId  String
+  merchant    Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  name        String
+  description String   @default("")
+  priceCents  Int
+  stock       Int      @default(0)
+  isAvailable Boolean  @default(true)
+  orderItems  OrderItem[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([merchantId, isAvailable])
+  @@unique([merchantId, name])
+}
+
+model Address {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  label      String   @default("Delivery")
+  line1      String
+  line2      String   @default("")
+  city       String
+  postalCode String   @default("")
+  isDefault  Boolean  @default(false)
+  orders     Order[]
+  createdAt  DateTime @default(now())
+
+  @@index([customerId])
+}
+
+model Order {
+  id               String            @id @default(cuid())
+  customerId       String
+  customer         User              @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+  merchantId       String
+  merchant         Merchant          @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  addressId        String
+  address          Address           @relation(fields: [addressId], references: [id], onDelete: Restrict)
+  driverId         String?
+  driver           User?             @relation("DriverOrders", fields: [driverId], references: [id], onDelete: SetNull)
+  status           OrderStatus       @default(PLACED)
+  paymentMethod    PaymentMethod     @default(CASH_ON_DELIVERY)
+  paymentStatus    PaymentStatus     @default(UNPAID)
+  subtotalCents    Int
+  deliveryFeeCents Int
+  totalCents       Int
+  items            OrderItem[]
+  statusEvents     OrderStatusEvent[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([customerId, createdAt])
+  @@index([merchantId, status])
+  @@index([driverId, status])
+}
+
+model OrderItem {
+  id             String  @id @default(cuid())
+  orderId        String
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName    String
+  unitPriceCents Int
+  quantity       Int
+  lineTotalCents Int
+}
+
+model OrderStatusEvent {
+  id        String      @id @default(cuid())
+  orderId   String
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actorId   String
+  actor     User        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  status    OrderStatus
+  note      String      @default("")
+  createdAt DateTime    @default(now())
+
+  @@index([orderId, createdAt])
+}
